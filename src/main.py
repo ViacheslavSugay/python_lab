@@ -9,7 +9,7 @@ def main() -> None:
 
 
     s = input()
-    print(calculate_rpn(s))
+    print(calculate_rpn(s), "Молодец!")
 
 if __name__ == "__main__":
     main()
