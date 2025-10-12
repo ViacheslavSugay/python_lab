@@ -1,92 +1,167 @@
+import re
 
-def infix_to_rpn(expression):
-    if not expression or expression.isspace():
+TOKEN_RE = re.compile(r"\s*(\d+(?:\.\d+)?|\*\*|//|[+\-*/%()])")
+Token = tuple[str, float | None]
+
+
+def tokenize(expression: str) -> list[Token]:
+    expression = expression.replace(" ", "")
+    if not expression.strip():
         raise ValueError("Пустое выражение")
-    if ('-' not in expression) and ('+' not in expression) and ('*' not in expression) and ('/' not in expression):
-        raise ValueError("В выражении нет числа")
-    output, stack = [], []
-    expression = expression.replace(' ', '')
-    ln = len(expression)
+
     i = 0
-    while i < ln:
-        char = expression[i]
-        if not char.isdigit() and char not in '-+/*':
-            raise ValueError("Недопустимый символ")
+    while i < len(expression):
+        if expression[i] == '.':
+            start = i
+            while start > 0 and (expression[start - 1].isdigit() or expression[start - 1] == '.'):
+                start -= 1
+            end = i
+            while end < len(expression) - 1 and (expression[end + 1].isdigit() or expression[end + 1] == '.'):
+                end += 1
 
-        if char.isdigit() or char == '.':
-            auxiliary = ''
-            have_dot = False
-            while i < ln and (expression[i].isdigit() or expression[i] == '.'):
-                if expression[i] == '.':
-                    if have_dot:
-                        raise ValueError(f"Несколько точек в числе")
-                    have_dot = True
-                auxiliary += expression[i]
-                i += 1
+            number_part = expression[start:end + 1]
+            dot_count = number_part.count('.')
+            if dot_count > 1:
+                raise ValueError(f"В числе несколько точек: '{number_part}'")
+            if number_part.startswith('.') and (start == 0 or not expression[start - 1].isdigit()):
+                if end == len(expression) - 1 or not expression[end + 1].isdigit():
+                    raise ValueError(f"Некорректное дробное число: '{number_part}'")
+            if number_part.endswith('.') and (end == len(expression) - 1 or not expression[end + 1].isdigit()):
+                if start == 0 or not expression[start - 1].isdigit():
+                    raise ValueError(f"Некорректное дробное число: '{number_part}'")
+        i += 1
 
-            if auxiliary == '.':
-                raise ValueError(f"Некорректное число: '{auxiliary}'")
-            if auxiliary.endswith('.'):
-                raise ValueError(f"Число не может заканчиваться точкой: '{auxiliary}'")
+    if not any(op in expression for op in ['+', '-', '*', '/', '%', '(', ')', '**', '//']):
+        raise ValueError("В выражении отсутствуют операторы")
+    if not any(char.isdigit() for char in expression):
+        raise ValueError("В выражении отсутствуют операнды")
 
-            output.append(auxiliary)
-            last_was_operator = False
-            last_was_digit = True
+    pos = 0
+    out: list[Token] = []
 
-        elif char in ['+', '-', '*', '/']:
-            is_unary = False
-            if char in ['-', '+']:
-                if i == 0 or expression[i-1] in ['+', '*', '-', '/']:
-                    is_unary = True
-            if is_unary:
-                if char == '-':
-                    output.append('0')
-                    stack.append('-')
-                i += 1
-            else:
+    while pos < len(expression):
+        m = TOKEN_RE.match(expression, pos)
+        if not m:
+            raise ValueError(f"Неизвестный символ '{expression[pos]}'")
+        t = m.group(1)
+        pos = m.end()
 
-                while stack:
-                    last = stack[-1]
-                    if ((char in ['+', '-'] and last in ['*', '/']) or
-                            (char in ['+', '-'] and last in ['+', '-']) or
-                            (char in ['*', '/'] and last in ['*', '/'])):
-                        output.append(stack[-1])
-                        stack.pop()
-                    else:
-                        break
-                stack.append(char)
-                i += 1
+        if t[0].isdigit():
+            out.append(("NUM", float(t)))
         else:
-            i += 1
+            out.append((t, None))
+    return out
+
+
+def infix_to_rpn(tokenize_list: str) -> list[float | str]:
+    tokenize_list = tokenize(tokenize_list)
+    output, stack = [], []
+    prev_token = None
+    i = 0
+
+    while i < len(tokenize_list):
+        el = tokenize_list[i]
+
+        if el[0] == "NUM":
+            output.append(el[1])
+        elif el[0] in ['+', '-', '*', '/', '//', '**', '%', '(', ')']:
+            is_unary = False
+            if el[0] in ['+', '-']:
+                if prev_token is None:
+                    is_unary = True
+                elif prev_token[0] in ['+', '-', '*', '/', '//', '**', '%', '(']:
+                    is_unary = True
+
+            if not is_unary and prev_token is not None:
+                if prev_token[0] in ['+', '-', '*', '/', '//', '**', '%'] and el[0] not in ['(', ')']:
+                    raise ValueError(f"Два бинарных оператора подряд: '{prev_token[0]}' и '{el[0]}'")
+
+            if is_unary:
+                if el[0] == '-':
+                    output.append(0.0)
+                    stack.append('-')
+            else:
+                if el[0] in ['+', '-']:
+                    if len(stack) == 0 or stack[-1] == '(':
+                        stack.append(el[0])
+                    elif el[0] in ['+', '-', '*', '/', '//', '**', '%']:
+                        output.append(stack.pop())
+                        stack.append(el[0])
+                elif el[0] in ['*', '/', '//', '%']:
+                    if len(stack) == 0 or stack[-1] == '(' or stack[-1] in ['-', '+']:
+                        stack.append(el[0])
+                    elif el[0] in ['*', '/', '//', '**', '%']:
+                        output.append(stack.pop())
+                        stack.append(el[0])
+                elif el[0] == '**':
+                    if len(stack) == 0 or stack[-1] == '(' or stack[-1] in ['*', '/', '//', '%']:
+                        stack.append(el[0])
+                    elif el[0] == '**':
+                        output.append(stack.pop())
+                        stack.append(el[0])
+                elif el[0] == '(':
+                    stack.append(el[0])
+                elif el[0] == ')':
+                    found = False
+                    temp_stack = []
+                    while stack:
+                        top = stack.pop()
+                        if top == '(':
+                            found = True
+                            break
+                        temp_stack.append(top)
+                    if not found:
+                        raise ValueError("Непарная закрывающая скобка")
+                    while temp_stack:
+                        output.append(temp_stack.pop())
+        elif el[0] == 'EOF':
+            break
+
+        prev_token = el
+        i = i + 1
+
+    if '(' in stack:
+        raise ValueError("Непарная открывающая скобка")
 
     while stack:
-        output.append(stack[-1])
-        stack.pop()
-
+        output.append(stack.pop())
     return output
 
 
-def calculate_rpn(expression):
+def calculate_rpn(expression: str) -> float:
     expression = infix_to_rpn(expression)
     stack = []
-    for i in range(len(expression)):
-        if expression[i].isdigit() or '.' in expression[i]:
-            stack.append(expression[i])
-        elif expression[i] in ['+', '-', '*', '/']:
+    for el in range(len(expression)):
+        if isinstance(expression[el], (int, float)):
+            stack.append(expression[el])
+        elif expression[el] in ['+', '-', '*', '/', '//', '%', '**']:
             if len(stack) < 2:
-                raise ValueError("Два бинарных оператора подряд")
-            if expression[i] == '+':
-                stack.append(float(stack[-2]) + float(stack[-1]))
-            elif expression[i] == '-':
-                stack.append(float(stack[-2]) - float(stack[-1]))
-            elif expression[i] == '*':
-                stack.append(float(stack[-2]) * float(stack[-1]))
-            elif expression[i] == '/':
-                stack.append(float(stack[-2]) / float(stack[-1]))
-            stack.pop(-2)
-            stack.pop(-2)
-    if int(stack[0]) == float(stack[0]):
-        stack[0] = int(stack[0])
+                raise ValueError("Недостаточно операндов для операции")
+            operand2 = stack.pop()
+            operand1 = stack.pop()
+            if expression[el] == '+':
+                value = operand1 + operand2
+            elif expression[el] == '-':
+                value = operand1 - operand2
+            elif expression[el] == '*':
+                value = operand1 * operand2
+            elif expression[el] == '/':
+                if operand2 == 0:
+                    raise ValueError("Деление на ноль")
+                value = operand1 / operand2
+            elif expression[el] == '//':
+                if not (int(operand1) == float(operand1) and int(operand2) == float(operand2)):
+                    raise ValueError("Операция // допустима только для целых чисел")
+                if operand2 == 0:
+                    raise ValueError("Целочисленное деление на ноль")
+                value = operand1 // operand2
+            elif expression[el] == '%':
+                if not (int(operand1) == float(operand1) and int(operand2) == float(operand2)):
+                    raise ValueError("Операция % допустима только для целых чисел")
+                if operand2 == 0:
+                    raise ValueError("Остаток от деления на ноль")
+                value = operand1 % operand2
+            elif expression[el] == '**':
+                value = operand1 ** operand2
+            stack.append(value)
     return stack[0]
-
-
