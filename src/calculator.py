@@ -5,6 +5,14 @@ Token = tuple[str, float | None]
 
 
 def tokenize(expression: str) -> list[Token]:
+    """
+    Токенизирует математическое выражение.
+
+    Разбивает входную строку на токены (числа и операторы) с проверкой
+    корректности выражения. Удаляет все пробелы перед обработкой.
+
+    Returns: list[Token]: Список токенов, где каждый токен - кортеж (тип, значение)
+    """
     expression = expression.replace(" ", "")
     if not expression.strip():
         raise ValueError("Пустое выражение")
@@ -54,6 +62,15 @@ def tokenize(expression: str) -> list[Token]:
 
 
 def infix_to_rpn(tokenize_list: str) -> list[float | str]:
+    """
+    Преобразует инфиксное выражение в обратную польскую запись (RPN).
+
+    Использует алгоритм shunting yard для преобразования выражения
+    из инфиксной нотации в обратную польскую запись. Обрабатывает
+    унарные и бинарные операторы, скобки и приоритеты операций.
+
+    Returns: list[float | str]: Список токенов в RPN формате
+    """
     tokenize_list = tokenize(tokenize_list)
     output, stack = [], []
     prev_token = None
@@ -129,6 +146,15 @@ def infix_to_rpn(tokenize_list: str) -> list[float | str]:
 
 
 def calculate_rpn(expression: str) -> float:
+    """
+    Вычисляет значение математического выражения.
+
+    Принимает математическое выражение в виде строки, преобразует его
+    в RPN и вычисляет результат. Обрабатывает все основные арифметические
+    операции с проверкой ошибок.
+
+    Returns: float - Результат вычисления выражения
+    """
     expression = infix_to_rpn(expression)
     stack = []
     for el in range(len(expression)):
@@ -164,4 +190,4 @@ def calculate_rpn(expression: str) -> float:
             elif expression[el] == '**':
                 value = operand1 ** operand2
             stack.append(value)
-    return stack[0]
+    return round(stack[0], 2)
