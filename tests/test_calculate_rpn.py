@@ -104,3 +104,7 @@ def test_calculate_rpn_unary_minus_complex():
 def test_calculate_rpn_multiple_unary_minus():
     result = calculate_rpn("--5")
     assert result == 5.0
+
+def test_overflow_power():
+    with pytest.raises(OverflowError, match="Результат вычисления слишком большой"):
+        calculate_rpn("10000**1000000")

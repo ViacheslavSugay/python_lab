@@ -18,8 +18,10 @@ def tokenize(expression: str) -> list[Token]:
         raise ValueError("Пустое выражение")
 
     i = 0
+    # если нашли точку - начинаем анализ
     while i < len(expression):
         if expression[i] == '.':
+            # находим границы числа
             start = i
             while start > 0 and (expression[start - 1].isdigit() or expression[start - 1] == '.'):
                 start -= 1
@@ -28,9 +30,11 @@ def tokenize(expression: str) -> list[Token]:
                 end += 1
 
             number_part = expression[start:end + 1]
+            # проверка количества точек
             dot_count = number_part.count('.')
             if dot_count > 1:
                 raise ValueError(f"В числе несколько точек: '{number_part}'")
+            # проверка корректности дробных чисел
             if number_part.startswith('.') and (start == 0 or not expression[start - 1].isdigit()):
                 if end == len(expression) - 1 or not expression[end + 1].isdigit():
                     raise ValueError(f"Некорректное дробное число: '{number_part}'")
@@ -39,8 +43,10 @@ def tokenize(expression: str) -> list[Token]:
                     raise ValueError(f"Некорректное дробное число: '{number_part}'")
         i += 1
 
+    # проверка наличия операторов
     if not any(op in expression for op in ['+', '-', '*', '/', '%', '(', ')', '**', '//']):
         raise ValueError("В выражении отсутствуют операторы")
+    # проверка наличия операндов
     if not any(char.isdigit() for char in expression):
         raise ValueError("В выражении отсутствуют операнды")
 
@@ -188,6 +194,9 @@ def calculate_rpn(expression: str) -> float:
                     raise ValueError("Остаток от деления на ноль")
                 value = operand1 % operand2
             elif expression[el] == '**':
-                value = operand1 ** operand2
+                try:
+                    value = operand1 ** operand2
+                except OverflowError:
+                    raise OverflowError("Результат вычисления слишком большой")
             stack.append(value)
     return round(stack[0], 2)
